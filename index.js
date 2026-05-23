@@ -27,10 +27,11 @@ async function run() {
 
     const db = client.db("wanderlust");
     const desCol = db.collection("destinations");
+    const bookingsCollection = db.collection("bookings");
 
-    app.post("/destination", async (req, res) => {
+    app.post("/destinations", async (req, res) => {
       const desData = req.body;
-      console.log("data received", desData);
+      // console.log("data received", desData);
 
       const result = await desCol.insertOne(desData);
       res.json(result);
@@ -47,6 +48,49 @@ async function run() {
 
       res.json(result);
     });
+
+    app.patch("/destinations/:id", async (req, res) => {
+      const { id } = req.params;
+      const updateData = req.body;
+      console.log(updateData);
+      const result = await desCol.updateOne(
+        {
+          _id: new ObjectId(id),
+        },
+        {
+          $set: updateData,
+        },
+      );
+      res.json(result);
+    });
+
+    app.delete("/destinations/:id", async (req, res) => {
+      const { id } = req.params;
+      const result = await desCol.deleteOne({
+        _id: new ObjectId(id),
+      });
+      res.json(result);
+    });
+
+    app.post("/bookings", async (req, res) => {
+      const bookingData = req.body;
+      const result = await bookingsCollection.insertOne(bookingData);
+      res.json(result);
+    });
+
+    app.get("/bookings/:userId", async (req, res) => {
+      const { userId } = req.params;
+      const result = await bookingsCollection.find({ userId }).toArray();
+      res.json(result);
+    });
+
+    app.delete("/bookings/:bookingId", async (req, res) => {
+      const { bookingId } = req.params;
+      const result = await bookingsCollection.deleteOne({
+        _id: new ObjectId(bookingId),
+      });
+    });
+
     await client.db("admin").command({ ping: 1 });
 
     console.log(
@@ -59,7 +103,7 @@ async function run() {
 run().catch(console.dir);
 
 app.get("/", (req, res) => {
-  res.send("Hello World!");
+  res.send("Hello from wanderlust server");
 });
 
 app.listen(PORT, () => {
