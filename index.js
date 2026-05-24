@@ -10,6 +10,7 @@ app.use(cors());
 app.use(express.json());
 
 const { MongoClient, ServerApiVersion, ObjectId } = require("mongodb");
+const { createRemoteJWKSet, jwtVerify } = require("jose-cjs");
 const uri = process.env.MONGODB_URI;
 const PORT = process.env.PORT || 8000;
 
@@ -21,39 +22,73 @@ const client = new MongoClient(uri, {
   },
 });
 
+const JWKS = createRemoteJWKSet(
+  new URL(`${process.env.CLIENT_URL}/api/auth/jwks`),
+);
+
+const verifyToken = async (req, res, next) => {
+  const authHeader = req?.headers.authorization;
+  if (!authHeader) {
+    return res.status(401).json({ message: "Unauthorized" });
+  }
+  const token = authHeader.split(" ")[1];
+  if (!token) {
+    return res.status(401).json({ message: "Unauthorized" });
+  }
+  // console.log(token);
+  try {
+    const { payload } = await jwtVerify(token, JWKS);
+    console.log(payload);
+    next();
+  } catch (error) {
+    return res.status(401).json({ message: "Unauthorized" });
+  }
+};
+
 async function run() {
   try {
-    await client.connect();
+    // await client.connect();
 
     const db = client.db("wanderlust");
-    const desCol = db.collection("destinations");
+    const destinationCollection = db.collection("destinations");
     const bookingsCollection = db.collection("bookings");
 
-    app.post("/destinations", async (req, res) => {
+    app.post("/destinations", verifyToken, async (req, res) => {
       const desData = req.body;
       // console.log("data received", desData);
 
-      const result = await desCol.insertOne(desData);
+      const result = await destinationCollection.insertOne(desData);
       res.json(result);
     });
 
     app.get("/destinations", async (req, res) => {
-      const result = await desCol.find().toArray();
+      const result = await destinationCollection.find().toArray();
       res.json(result);
     });
 
-    app.get("/destinations/:id", async (req, res) => {
-      const { id } = req.params;
-      const result = await desCol.findOne({ _id: new ObjectId(id) });
+    app.get(
+      "/destinations/:id",
+      // (req, res, next) => {
+      //   const header = req.headers.authorization;
+      //   console.log(header);
+      //   next();
+      // },
+      verifyToken,
+      async (req, res) => {
+        const { id } = req.params;
+        const result = await destinationCollection.findOne({
+          _id: new ObjectId(id),
+        });
 
-      res.json(result);
-    });
+        res.json(result);
+      },
+    );
 
     app.patch("/destinations/:id", async (req, res) => {
       const { id } = req.params;
       const updateData = req.body;
       console.log(updateData);
-      const result = await desCol.updateOne(
+      const result = await destinationCollection.updateOne(
         {
           _id: new ObjectId(id),
         },
@@ -66,7 +101,7 @@ async function run() {
 
     app.delete("/destinations/:id", async (req, res) => {
       const { id } = req.params;
-      const result = await desCol.deleteOne({
+      const result = await destinationCollection.deleteOne({
         _id: new ObjectId(id),
       });
       res.json(result);
@@ -91,7 +126,7 @@ async function run() {
       });
     });
 
-    await client.db("admin").command({ ping: 1 });
+    // await client.db("admin").command({ ping: 1 });
 
     console.log(
       "Pinged your deployment. You successfully connected to MongoDB!",
